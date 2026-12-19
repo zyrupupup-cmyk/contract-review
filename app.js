@@ -167,6 +167,17 @@ let paragraphs=[]
 const templateStyle=document.createElement('style')
 templateStyle.textContent='@page{size:A4;margin:25.4mm 31.75mm} #report{font:10.5pt/20pt Calibri,SimSun,宋体,serif;color:#000;max-width:146.5mm;margin:auto;text-align:justify} #report div{white-space:pre-wrap} #report .p0{font-size:22pt;font-weight:bold;text-align:center;margin:17pt 0 16.5pt;line-height:1.2} #report .p3,#report .p4{font-family:SimHei,黑体,sans-serif;font-size:15pt;margin:7.85pt 0} #report .p4{font-size:12pt;margin-top:0} #report strong{font:inherit;font-weight:bold;letter-spacing:0} #report .p3,#report .p4,#report .p0{break-after:avoid} #report .issue{break-inside:avoid} @media print{#result>.row{display:none} #result{box-shadow:none;margin:0} #report .p0{line-height:20pt}}'
 document.head.append(templateStyle)
+function overview(rows){
+ const fields=[]
+ for(const label of ['项目名称','招标人','建设地点','建设规模','资金来源','合同估算价','计划工期','招标方式','计价方式','评标方法']){
+  const re=new RegExp('(?:^|[|。；\\s]|\\d[.、]?)'+label+'(?:\\s*[:：|]\\s*|\\s+)([^|。；]{1,96})(?=[|。；]|$)')
+  const values=new Set(rows.map(r=>r.t.match(re)?.[1].trim()).filter(v=>v&&!/^(?:待核|未明确|详见|见|填入|_{2})/.test(v)))
+  if(values.size===1)fields.push(label+'：'+[...values][0])
+ }
+ if(file===example)return '本次审查对象为青溪教学楼施工项目（虚构示例），招标范围为教学楼施工。'
+ if(!fields.some(t=>t.startsWith('项目名称')))fields.unshift('审查文件：'+file.name)
+ return fields.join('；').replace(/。?$/,'。')
+}
 function render(rows,{issues}){
  const base=file.name.replace(/\.(docx|pdf)$/i,'').replace(/招标文件(?:审查报告)?$/,'')
  const title=file===example?'青溪教学楼施工招标文件审查报告（示例）':base+'招标文件审查报告'
@@ -177,18 +188,19 @@ function render(rows,{issues}){
   return '<div class="p'+i+'">'+(parts.length===1?esc(parts[0]):'<strong>'+esc(parts[0])+'</strong>'+esc(parts[1]))+'</div>'
  }
  let html=line(0,title)
- if(issues.length)html+=line(3,'一、问题描述')
- else html+=line(2,'本次自动初筛未识别出明确问题。')
+ html+=line(3,'一、工程项目基本情况')+line(2,'　　'+overview(rows))+line(3,'二、问题描述')
+ if(!issues.length)html+=line(2,'本次自动初筛未识别出明确问题。')
  issues.sort((a,b)=>a.order-b.order)
  issues.forEach((r,i)=>{
   const quotes=[...new Set(r.hit.map(x=>'“'+x.t+'”'))].join('、')
   const locations=[...new Set(r.hit.map(x=>x.pos.replace(/^未识别章节 · /,'')))].join('；')
-  html+='<div class="issue">'+line(4,'1.'+(i+1)+' '+r.n)+
+  html+='<div class="issue">'+line(4,'2.'+(i+1)+' '+r.n)+
    line(5,'问题描述','：'+r.key+'。原文为'+quotes)+
    line(6,'风险等级','：'+r.l)+line(7,'违规依据','：'+r.b)+
    line(8,'原文定位','：'+locations)+
    line(9,'修改建议','：'+r.g.replace(/。?$/,'。')+(r.f?'例：'+r.f.replace(/。?$/,'。'):''))+'</div>'
  })
+ html+='<div class="issue">'+line(3,'三、审查声明')+line(2,'　　本报告为依据规则库生成的合规风险提示，不构成对招标文件违法性的认定。风险等级仅表征风险高低，不代表违法认定，也不代表置信度。规则库未覆盖的事项不在本报告范围内。全部结论须经人工复核后方可作为处理依据。')+'</div>'
  $('report').innerHTML=html
  $('result').hidden=false
 }
@@ -203,7 +215,7 @@ $('run').onclick=async()=>{
  await stage(1);const rows=extract(raw)
  await stage(2);const audit=review(rows)
  await stage(3);render(rows,audit)
- progress(4,file===example?'示例报告已生成':'初筛完成 · 仅显示已识别问题，仍需人工复核')
+ progress(4,file===example?'示例报告已生成':'初筛完成 · 结果需人工复核')
  $('result').scrollIntoView({behavior:'smooth'})
  }catch(err){console.error(err);progress(0,'解析失败，请检查文件格式、加密状态或先进行文字识别')}
  finally{busy=false;for(const id of ['run','drop','demo'])$(id).disabled=false}
